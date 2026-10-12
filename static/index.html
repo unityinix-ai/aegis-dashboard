@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aegis Security & Audit Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background-color: #0f172a; color: #f8fafc; font-family: monospace; }
+        .glass { background: rgba(30, 41, 59, 0.7); backdrop-filter: blur(8px); border: 1px solid rgba(255, 255, 255, 0.1); }
+    </style>
+</head>
+<body class="p-6">
+    <div class="max-w-7xl mx-auto space-y-6">
+        <!-- Top Header -->
+        <div class="glass p-6 rounded-lg flex justify-between items-center">
+            <div>
+                <h1 class="text-2xl font-bold text-cyan-400">AEGIS // SECURITY DASHBOARD</h1>
+                <p class="text-xs text-slate-400">Cryptographic Ledger & Real-Time Threat Evaluation</p>
+            </div>
+            <div class="flex items-center gap-3">
+                <input id="api-key" type="password" placeholder="API key"
+                    class="bg-slate-900 border border-slate-700 px-3 py-2 rounded text-xs focus:border-cyan-500 outline-none"
+                    oninput="saveApiKey()">
+                <div id="system-status" class="px-4 py-2 rounded text-sm bg-emerald-900/50 border border-emerald-500 text-emerald-300">
+                    SYSTEM OK
+                </div>
+            </div>
+        </div>
+
+        <!-- Metric Grid -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div class="glass p-5 rounded-lg border-l-4 border-cyan-500">
+                <p class="text-xs text-slate-400">TOTAL LEDGER RECORDS</p>
+                <p id="total-logs" class="text-3xl font-bold mt-2">0</p>
+            </div>
+            <div class="glass p-5 rounded-lg border-l-4 border-amber-500">
+                <p class="text-xs text-slate-400">LEDGER INTEGRITY</p>
+                <p id="ledger-status" class="text-3xl font-bold mt-2 text-emerald-400">VERIFIED</p>
+            </div>
+            <div class="glass p-5 rounded-lg border-l-4 border-emerald-500">
+                <p class="text-xs text-slate-400">ACTIVE SHIELD</p>
+                <p class="text-3xl font-bold mt-2 text-cyan-400">ONLINE</p>
+            </div>
+        </div>
+
+        <!-- Testing Console & Live Stream -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- Left: Simulation Console -->
+            <div class="glass p-6 rounded-lg space-y-4">
+                <h2 class="text-lg font-bold text-slate-200">Simulate Event</h2>
+                <div>
+                    <label class="text-xs text-slate-400">Source IP</label>
+                    <input id="sim-ip" type="text" value="192.168.1.10" class="w-full bg-slate-900 border border-slate-700 p-2 rounded text-sm mt-1 focus:border-cyan-500 outline-none">
+                </div>
+                <div>
+                    <label class="text-xs text-slate-400">Endpoint</label>
+                    <input id="sim-endpoint" type="text" value="/api/v1/auth" class="w-full bg-slate-900 border border-slate-700 p-2 rounded text-sm mt-1 focus:border-cyan-500 outline-none">
+                </div>
+                <div>
+                    <label class="text-xs text-slate-400">Payload (JSON)</label>
+                    <textarea id="sim-payload" rows="3" class="w-full bg-slate-900 border border-slate-700 p-2 rounded text-xs mt-1 focus:border-cyan-500 outline-none">{"user": "admin", "query": "1=1"}</textarea>
+                </div>
+                <button onclick="sendSimulation()" class="w-full py-2 bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold rounded transition">
+                    EVALUATE THREAT
+                </button>
+            </div>
+
+            <!-- Right: Real-time Audit Stream -->
+            <div class="lg:col-span-2 glass p-6 rounded-lg flex flex-col justify-between">
+                <div>
+                    <div class="flex justify-between items-center mb-4">
+                        <h2 class="text-lg font-bold text-slate-200">Audit Stream</h2>
+                        <button onclick="loadLogs()" class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1 rounded text-slate-300">Refresh</button>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-xs">
+                            <thead>
+                                <tr class="text-slate-400 border-b border-slate-700">
+                                    <th class="p-2">TIMESTAMP</th>
+                                    <th class="p-2">SEVERITY</th>
+                                    <th class="p-2">ACTOR</th>
+                                    <th class="p-2">ACTION</th>
+                                    <th class="p-2">HASH</th>
+                                </tr>
+                            </thead>
+                            <tbody id="audit-table">
+                                <!-- Log rows dynamically injected -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const ws = new WebSocket(`ws://${location.host}/ws/audit`);
+
+        function saveApiKey() {
+            localStorage.setItem('aegis_api_key', document.getElementById('api-key').value);
+        }
+        function apiHeaders() {
+            const key = localStorage.getItem('aegis_api_key') || '';
+            return { 'Content-Type': 'application/json', 'X-API-Key': key };
+        }
+        document.getElementById('api-key').value = localStorage.getItem('aegis_api_key') || '';
+
+        ws.onmessage = (event) => {
+            const entry = JSON.parse(event.data);
+            addLogRow(entry, true);
+        };
+
+        async function loadLogs() {
+            const res = await fetch('/api/ledger', { headers: apiHeaders() });
+            if (res.status === 401) {
+                document.getElementById('ledger-status').innerText = 'KEY REQUIRED';
+                document.getElementById('ledger-status').className = 'text-3xl font-bold mt-2 text-rose-400';
+                return;
+            }
+            const logs = await res.json();
+            document.getElementById('audit-table').innerHTML = '';
+            document.getElementById('total-logs').innerText = logs.length;
+            logs.forEach(log => addLogRow(log, false));
+        }
+
+        function addLogRow(log, isNew) {
+            const tbody = document.getElementById('audit-table');
+            const tr = document.createElement('tr');
+            tr.className = `border-b border-slate-800 ${isNew ? 'bg-cyan-900/30' : ''}`;
+
+            const severityClass = log.severity === 'CRITICAL' ? 'text-rose-400' : 'text-emerald-400';
+
+            tr.innerHTML = `
+                <td class="p-2 text-slate-400">${new Date(log.timestamp).toLocaleTimeString()}</td>
+                <td class="p-2 font-bold ${severityClass}">${log.severity}</td>
+                <td class="p-2">${log.actor}</td>
+                <td class="p-2 text-slate-300">${log.action}</td>
+                <td class="p-2 font-mono text-slate-500">${log.entry_hash.substring(0, 8)}...</td>
+            `;
+            tbody.insertBefore(tr, tbody.firstChild);
+        }
+
+        async function sendSimulation() {
+            const ip = document.getElementById('sim-ip').value;
+            const endpoint = document.getElementById('sim-endpoint').value;
+            let payload = {};
+            try { payload = JSON.parse(document.getElementById('sim-payload').value); } catch(e){}
+
+            await fetch('/api/security/evaluate', {
+                method: 'POST',
+                headers: apiHeaders(),
+                body: JSON.stringify({ source_ip: ip, endpoint: endpoint, payload: payload })
+            });
+            loadLogs();
+        }
+
+        loadLogs();
+    </script>
+</body>
+</html>
